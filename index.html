@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>مرتب‌سازی عکس‌ها بر اساس سال شمسی</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-title">
+    <h1>مرتب‌سازی عکس‌ها</h1>
+    <p class="sub">عکس‌ها را با کشیدن (drag) یا کلیک، در سال شمسی مربوطه قرار دهید</p>
+  </div>
+  <div class="topbar-controls">
+    <input id="search" type="search" placeholder="جستجوی نام فایل…">
+    <button id="toggleOrder" class="btn">قدیمی‌ترها اول</button>
+    <button id="exportBtn" class="btn primary">دانلود نتیجه (JSON)</button>
+    <button id="importBtn" class="btn">بارگذاری نتیجه</button>
+    <button id="resetBtn" class="btn danger">بازنشانی</button>
+    <input id="importFile" type="file" accept=".json,application/json" hidden>
+  </div>
+  <div class="stats" id="stats"></div>
+</header>
+
+<div id="selectedBar" class="selected-bar hidden">
+  <span id="selectedLabel"></span>
+  <button id="clearSelection" class="btn small">انصراف</button>
+</div>
+
+<main>
+  <section class="bucket drop-zone" data-year="" id="unsortedSection">
+    <div class="bucket-head">
+      <h2>بدون تاریخ <span class="count" id="unsortedCount"></span></h2>
+      <p class="hint">عکس‌هایی که سالشان مشخص نیست — این‌ها را به سال درست بکشید</p>
+    </div>
+    <div class="photo-grid" id="unsortedGrid"></div>
+  </section>
+
+  <section id="yearsSection">
+    <div class="years-head">
+      <h2>سال‌های شمسی</h2>
+      <p class="hint">عکس را روی کارتِ سال رها کنید</p>
+    </div>
+    <div class="years-grid" id="yearsGrid"></div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
