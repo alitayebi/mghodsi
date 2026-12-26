@@ -14,7 +14,8 @@
   </div>
   <div class="topbar-controls">
     <input id="search" type="search" placeholder="جستجوی نام فایل…">
-    <button id="toggleOrder" class="btn">قدیمی‌ترها اول</button>
+    <select id="yearJump" class="btn"></select>
+    <button id="toggleOrder" class="btn">جدیدترها اول</button>
     <button id="exportBtn" class="btn primary">دانلود نتیجه (JSON)</button>
     <button id="importBtn" class="btn">بارگذاری نتیجه</button>
     <button id="resetBtn" class="btn danger">بازنشانی</button>
@@ -40,9 +41,9 @@
   <section id="yearsSection">
     <div class="years-head">
       <h2>سال‌های شمسی</h2>
-      <p class="hint">عکس را روی کارتِ سال رها کنید</p>
+      <p class="hint">عکس را روی نوارِ سال رها کنید — علامت «؟» یعنی سال حدس زده شده و باید بررسی شود</p>
     </div>
-    <div class="years-grid" id="yearsGrid"></div>
+    <div id="yearsGrid"></div>
   </section>
 </main>
 

@@ -1,10 +1,10 @@
-const LS_KEY = 'photoSorterAssignmentsV1';
+const LS_KEY = 'photoSorterAssignmentsV2';
 
 let DATA = null;
 let assignments = {};   // filename -> jalali year (number) or null
 let selectedName = null;
 let dragName = null;
-let yearsDesc = true;   // 1405 first by default
+let yearsDesc = false;  // ascending by default (1329 first)
 
 const $ = (id) => document.getElementById(id);
 
@@ -27,6 +27,7 @@ async function init() {
   }
   DATA = await resp.json();
   initAssignments();
+  populateJump();
   bind();
   render();
 }
@@ -51,6 +52,24 @@ function save() {
   try { localStorage.setItem(LS_KEY, JSON.stringify(assignments)); } catch (_) {}
 }
 
+function buildYearList() {
+  const arr = [];
+  for (let y = DATA.yearFrom; y <= DATA.yearTo; y++) arr.push(y);
+  if (yearsDesc) arr.reverse();
+  return arr;
+}
+
+function populateJump() {
+  const sel = $('yearJump');
+  sel.innerHTML = '<option value="">پرش به سال…</option>';
+  for (const y of buildYearList()) {
+    const o = document.createElement('option');
+    o.value = String(y);
+    o.textContent = toPersian(y) + ' (' + (y + 621) + ')';
+    sel.appendChild(o);
+  }
+}
+
 /* ---------------- rendering ---------------- */
 
 function matchesSearch(name) {
@@ -73,38 +92,36 @@ function photoEl(p) {
   cap.textContent = p.name;
   div.appendChild(img);
   div.appendChild(cap);
+  if (p.guessed) {
+    const badge = document.createElement('span');
+    badge.className = 'badge';
+    badge.title = 'سال این عکس حدس زده شده (بدون تاریخ ثبت) — لطفاً بررسی کنید';
+    badge.textContent = '؟';
+    div.appendChild(badge);
+  }
   if (p.name === selectedName) div.classList.add('selected');
   if (!matchesSearch(p.name)) div.classList.add('hidden');
   return div;
 }
 
-function yearEl(y, photos) {
-  const card = document.createElement('div');
-  card.className = 'year drop-zone' + (photos.length ? '' : ' empty');
-  card.dataset.year = String(y);
-  card.innerHTML =
+function yearSection(y, photos) {
+  const sec = document.createElement('section');
+  sec.className = 'year-section drop-zone' + (photos.length ? '' : ' empty');
+  sec.dataset.year = String(y);
+  sec.innerHTML =
     '<div class="year-head">' +
-      '<div class="year-title">' +
-        '<span class="jy">' + toPersian(y) + '</span>' +
-        '<span class="count">' + toPersian(photos.length) + '</span>' +
-      '</div>' +
+      '<span class="jy">' + toPersian(y) + '</span>' +
+      '<span class="count">' + toPersian(photos.length) + '</span>' +
       '<span class="greg">' + (y + 621) + '–' + (y + 622) + '</span>' +
     '</div>' +
-    '<div class="year-grid"></div>';
-  const body = card.querySelector('.year-grid');
+    '<div class="year-strip"></div>';
+  const strip = sec.querySelector('.year-strip');
   if (photos.length) {
-    for (const p of photos) body.appendChild(photoEl(p));
+    for (const p of photos) strip.appendChild(photoEl(p));
   } else {
-    body.innerHTML = '<div class="empty-note">خالی</div>';
+    strip.innerHTML = '<div class="empty-note">خالی</div>';
   }
-  return card;
-}
-
-function buildYearList() {
-  const arr = [];
-  for (let y = DATA.yearTo; y >= DATA.yearFrom; y--) arr.push(y);
-  if (!yearsDesc) arr.reverse();
-  return arr;
+  return sec;
 }
 
 function render() {
@@ -128,7 +145,7 @@ function render() {
   const yearsGrid = $('yearsGrid');
   yearsGrid.innerHTML = '';
   for (const y of buildYearList()) {
-    yearsGrid.appendChild(yearEl(y, byYear.get(y) || []));
+    yearsGrid.appendChild(yearSection(y, byYear.get(y) || []));
   }
 
   updateStats();
@@ -141,7 +158,7 @@ function updateStats() {
   $('stats').innerHTML =
     'کل عکس‌ها: <b>' + toPersian(total) + '</b>' +
     ' &nbsp;·&nbsp; مرتب‌شده: <b>' + toPersian(total - unsorted) + '</b>' +
-    ' &nbsp;·&nbsp; باقی‌مانده (بدون تاریخ): <b>' + toPersian(unsorted) + '</b>';
+    ' &nbsp;·&nbsp; بدون تاریخ: <b>' + toPersian(unsorted) + '</b>';
 }
 
 function updateSelectionBar() {
@@ -154,7 +171,7 @@ function updateSelectionBar() {
   }
 }
 
-/* ---------------- selection (click / touch) ---------------- */
+/* ---------------- selection ---------------- */
 
 function selectPhoto(name) {
   selectedName = (selectedName === name) ? null : name;
@@ -181,7 +198,14 @@ function bind() {
   $('toggleOrder').addEventListener('click', () => {
     yearsDesc = !yearsDesc;
     $('toggleOrder').textContent = yearsDesc ? 'قدیمی‌ترها اول' : 'جدیدترها اول';
+    populateJump();
     render();
+  });
+  $('yearJump').addEventListener('change', (e) => {
+    const y = e.target.value;
+    if (!y) return;
+    const sec = document.querySelector('.year-section[data-year="' + y + '"]');
+    if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('exportBtn').addEventListener('click', exportJSON);
   $('importBtn').addEventListener('click', () => $('importFile').click());
@@ -192,10 +216,9 @@ function bind() {
   $('resetBtn').addEventListener('click', resetAll);
   $('clearSelection').addEventListener('click', clearSelection);
 
-  // click: select photo / move selected to year / move to unsorted
   document.addEventListener('click', (e) => {
     const photo = e.target.closest('.photo');
-    const year = e.target.closest('.year');
+    const year = e.target.closest('.year-section');
     const unsortedZone = e.target.closest('#unsortedSection');
 
     if (photo) {
@@ -213,7 +236,6 @@ function bind() {
     clearSelection();
   });
 
-  // drag & drop
   document.addEventListener('dragstart', (e) => {
     const photo = e.target.closest('.photo');
     if (!photo) return;
@@ -283,7 +305,7 @@ function importJSON(file) {
 }
 
 function resetAll() {
-  if (!confirm('همه تغییرات پاک و به حالت پیش‌فرض (بر اساس تاریخ موجود در فایل) برگردد؟')) return;
+  if (!confirm('همه تغییرات پاک و به حالت پیش‌فرض برگردد؟')) return;
   localStorage.removeItem(LS_KEY);
   initAssignments();
   render();
