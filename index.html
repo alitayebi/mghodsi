@@ -10,7 +10,7 @@
 <header class="topbar">
   <div class="topbar-title">
     <h1>مرتب‌سازی عکس‌ها</h1>
-    <p class="sub">عکس‌ها را با کشیدن (drag) یا کلیک، در سال شمسی مربوطه قرار دهید</p>
+    <p class="sub">عکس‌ها را با کشیدن (drag) جابه‌جا کنید؛ روی هر عکس کلیک کنید تا پیش‌نمایش و تغییر سال باز شود</p>
   </div>
   <div class="topbar-controls">
     <input id="search" type="search" placeholder="جستجوی نام فایل…">
@@ -24,16 +24,11 @@
   <div class="stats" id="stats"></div>
 </header>
 
-<div id="selectedBar" class="selected-bar hidden">
-  <span id="selectedLabel"></span>
-  <button id="clearSelection" class="btn small">انصراف</button>
-</div>
-
 <main>
   <section class="bucket drop-zone" data-year="" id="unsortedSection">
     <div class="bucket-head">
       <h2>بدون تاریخ <span class="count" id="unsortedCount"></span></h2>
-      <p class="hint">عکس‌هایی که سالشان مشخص نیست — این‌ها را به سال درست بکشید</p>
+      <p class="hint">برای برداشتنِ سالِ یک عکس، آن را اینجا بیندازید</p>
     </div>
     <div class="photo-grid" id="unsortedGrid"></div>
   </section>
@@ -41,11 +36,36 @@
   <section id="yearsSection">
     <div class="years-head">
       <h2>سال‌های شمسی</h2>
-      <p class="hint">عکس را روی نوارِ سال رها کنید — علامت «؟» یعنی سال حدس زده شده و باید بررسی شود</p>
+      <p class="hint">عکس را روی نوارِ سال رها کنید — علامت «؟» یعنی سال حدس زده شده</p>
     </div>
     <div id="yearsGrid"></div>
   </section>
 </main>
+
+<!-- preview modal -->
+<div id="modal" class="modal hidden">
+  <div class="modal-backdrop" id="modalBackdrop"></div>
+  <div class="modal-panel">
+    <button class="modal-close" id="modalClose" title="بستن">×</button>
+    <div class="modal-body">
+      <img id="modalImg" alt="" draggable="false">
+      <div class="modal-info">
+        <div class="modal-name" id="modalName"></div>
+        <div class="modal-badge" id="modalBadge"></div>
+        <label class="modal-label" for="modalYear">سال شمسی:</label>
+        <select id="modalYear" class="modal-year"></select>
+        <div class="modal-nav">
+          <button id="modalPrev" class="btn">→ قبلی</button>
+          <button id="modalNext" class="btn">بعدی ←</button>
+        </div>
+        <div class="modal-nav">
+          <button id="modalEarlier" class="btn">⇤ حرکت به قبل (در سال)</button>
+          <button id="modalLater" class="btn">حرکت به بعد (در سال) ⇥</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>

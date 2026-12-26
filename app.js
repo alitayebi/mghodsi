@@ -1,9 +1,10 @@
-const LS_KEY = 'photoSorterAssignmentsV2';
+const LS_KEY = 'photoSorterV3';
 
 let DATA = null;
 let assignments = {};   // filename -> jalali year (number) or null
-let selectedName = null;
+let positions = {};     // filename -> within-year order (number)
 let dragName = null;
+let modalName = null;   // photo currently open in preview
 let yearsDesc = false;  // ascending by default (1329 first)
 
 const $ = (id) => document.getElementById(id);
@@ -12,13 +13,24 @@ function toPersian(n) {
   return String(n).replace(/\d/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d]);
 }
 
+function normYear(v) {
+  return (v === null || v === undefined || v === '') ? null : Number(v);
+}
+
+function isBefore(e, el) {
+  const rect = el.getBoundingClientRect();
+  const dx = e.clientX - rect.left;
+  const rtl = document.documentElement.dir === 'rtl';
+  return rtl ? dx > rect.width / 2 : dx < rect.width / 2;
+}
+
 async function init() {
   let resp;
   try {
     resp = await fetch('data.json');
   } catch (_) {
     document.body.innerHTML = '<div style="padding:40px;font-family:sans-serif;font-size:16px">' +
-      'خطا در بارگذاری data.json. این صفحه باید از طریق وب‌سرور (مثل GitHub Pages یا <code>python -m http.server</code>) باز شود، نه مستقیم با file://.</div>';
+      'خطا در بارگذاری data.json. این صفحه باید از طریق وب‌سرور باز شود (GitHub Pages یا <code>python -m http.server</code>).</div>';
     return;
   }
   if (!resp.ok) {
@@ -26,30 +38,30 @@ async function init() {
     return;
   }
   DATA = await resp.json();
-  initAssignments();
+  initState();
   populateJump();
+  populateModalYears();
   bind();
   render();
 }
 
-function initAssignments() {
+function initState() {
   assignments = {};
-  for (const p of DATA.photos) assignments[p.name] = p.year; // may be null
-
+  positions = {};
+  for (const p of DATA.photos) {
+    assignments[p.name] = p.year;
+    positions[p.name] = p.pos != null ? Number(p.pos) : 0;
+  }
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(LS_KEY)); } catch (_) {}
   if (saved && typeof saved === 'object') {
-    for (const k in saved) {
-      if (Object.prototype.hasOwnProperty.call(assignments, k)) {
-        const v = saved[k];
-        assignments[k] = (v === null || v === undefined || v === '') ? null : Number(v);
-      }
-    }
+    if (saved.years) for (const k in saved.years) if (k in assignments) assignments[k] = normYear(saved.years[k]);
+    if (saved.pos) for (const k in saved.pos) if (k in positions) positions[k] = Number(saved.pos[k]);
   }
 }
 
 function save() {
-  try { localStorage.setItem(LS_KEY, JSON.stringify(assignments)); } catch (_) {}
+  try { localStorage.setItem(LS_KEY, JSON.stringify({ years: assignments, pos: positions })); } catch (_) {}
 }
 
 function buildYearList() {
@@ -68,6 +80,40 @@ function populateJump() {
     o.textContent = toPersian(y) + ' (' + (y + 621) + ')';
     sel.appendChild(o);
   }
+}
+
+function populateModalYears() {
+  const sel = $('modalYear');
+  sel.innerHTML = '';
+  const blank = document.createElement('option');
+  blank.value = '';
+  blank.textContent = 'بدون تاریخ';
+  sel.appendChild(blank);
+  for (let y = DATA.yearFrom; y <= DATA.yearTo; y++) {
+    const o = document.createElement('option');
+    o.value = String(y);
+    o.textContent = toPersian(y) + ' (' + (y + 621) + ')';
+    sel.appendChild(o);
+  }
+}
+
+/* ---------------- ordering ---------------- */
+
+function photosInYear(year) {
+  return DATA.photos
+    .filter((p) => assignments[p.name] === year)
+    .sort((a, b) => positions[a.name] - positions[b.name]);
+}
+
+function orderedPhotos() {
+  return [...DATA.photos].sort((a, b) => {
+    const ya = assignments[a.name], yb = assignments[b.name];
+    if (ya === null && yb === null) return positions[a.name] - positions[b.name];
+    if (ya === null) return 1;
+    if (yb === null) return -1;
+    if (ya !== yb) return ya - yb;
+    return positions[a.name] - positions[b.name];
+  });
 }
 
 /* ---------------- rendering ---------------- */
@@ -95,11 +141,10 @@ function photoEl(p) {
   if (p.guessed) {
     const badge = document.createElement('span');
     badge.className = 'badge';
-    badge.title = 'سال این عکس حدس زده شده (بدون تاریخ ثبت) — لطفاً بررسی کنید';
+    badge.title = 'سال این عکس حدس زده شده (بدون تاریخ ثبت)';
     badge.textContent = '؟';
     div.appendChild(badge);
   }
-  if (p.name === selectedName) div.classList.add('selected');
   if (!matchesSearch(p.name)) div.classList.add('hidden');
   return div;
 }
@@ -128,14 +173,14 @@ function render() {
   const byYear = new Map();
   const unsorted = [];
   for (const p of DATA.photos) {
-    const y = (assignments[p.name] === null || assignments[p.name] === undefined)
-      ? null : assignments[p.name];
-    if (y === null) unsorted.push(p);
+    const y = assignments[p.name];
+    if (y === null || y === undefined) unsorted.push(p);
     else {
       if (!byYear.has(y)) byYear.set(y, []);
       byYear.get(y).push(p);
     }
   }
+  for (const [y, arr] of byYear) arr.sort((a, b) => positions[a.name] - positions[b.name]);
 
   const grid = $('unsortedGrid');
   grid.innerHTML = '';
@@ -149,7 +194,6 @@ function render() {
   }
 
   updateStats();
-  updateSelectionBar();
 }
 
 function updateStats() {
@@ -161,34 +205,92 @@ function updateStats() {
     ' &nbsp;·&nbsp; بدون تاریخ: <b>' + toPersian(unsorted) + '</b>';
 }
 
-function updateSelectionBar() {
-  const bar = $('selectedBar');
-  if (selectedName) {
-    bar.classList.remove('hidden');
-    $('selectedLabel').textContent = 'انتخاب‌شده: ' + selectedName + ' — روی یک سال کلیک کنید (یا بکشید)';
-  } else {
-    bar.classList.add('hidden');
-  }
-}
+/* ---------------- actions ---------------- */
 
-/* ---------------- selection ---------------- */
-
-function selectPhoto(name) {
-  selectedName = (selectedName === name) ? null : name;
-  render();
-}
-
-function clearSelection() {
-  selectedName = null;
-  updateSelectionBar();
-  document.querySelectorAll('.photo.selected').forEach((el) => el.classList.remove('selected'));
-}
-
-function assignYear(name, year) {
+function assignYear(name, year, silentPos) {
   assignments[name] = year;
-  selectedName = null;
+  if (year !== null && silentPos == null) {
+    // append to end of that year (excluding the photo itself)
+    const list = DATA.photos.filter((p) => assignments[p.name] === year && p.name !== name);
+    const maxPos = list.length ? Math.max(...list.map((p) => positions[p.name])) : 0;
+    positions[name] = maxPos + 1;
+  }
   save();
   render();
+  if (modalName === name) updateModal();
+}
+
+function reorder(name, targetName, before) {
+  const targetYear = assignments[targetName];
+  const list = photosInYear(targetYear);
+  const ti = list.findIndex((p) => p.name === targetName);
+  const prev = before ? list[ti - 1] : list[ti];
+  const next = before ? list[ti] : list[ti + 1];
+  let newPos;
+  if (before) {
+    newPos = prev ? (positions[prev.name] + positions[targetName]) / 2 : positions[targetName] - 1;
+  } else {
+    newPos = next ? (positions[next.name] + positions[targetName]) / 2 : positions[targetName] + 1;
+  }
+  assignments[name] = targetYear;
+  positions[name] = newPos;
+  save();
+  render();
+}
+
+/* ---------------- modal ---------------- */
+
+function openModal(name) {
+  modalName = name;
+  updateModal();
+  $('modal').classList.remove('hidden');
+}
+
+function closeModal() {
+  modalName = null;
+  $('modal').classList.add('hidden');
+}
+
+function updateModal() {
+  const p = DATA.photos.find((x) => x.name === modalName);
+  if (!p) return;
+  $('modalImg').src = p.thumb;
+  $('modalName').textContent = p.name;
+  $('modalBadge').textContent = p.guessed ? '⚠ سال حدس زده شده (بدون تاریخ ثبت)' : 'دارای تاریخ ثبت';
+  $('modalYear').value = assignments[p.name] === null ? '' : String(assignments[p.name]);
+}
+
+function stepModal(dir) {
+  const list = orderedPhotos();
+  const i = list.findIndex((p) => p.name === modalName);
+  if (i < 0) return;
+  const j = (i + dir + list.length) % list.length;
+  modalName = list[j].name;
+  updateModal();
+}
+
+function moveInYear(dir) {
+  if (!modalName) return;
+  const y = assignments[modalName];
+  if (y === null || y === undefined) return;
+  const list = photosInYear(y);
+  const i = list.findIndex((p) => p.name === modalName);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const a = list[i].name, b = list[j].name;
+  const tmp = positions[a];
+  positions[a] = positions[b];
+  positions[b] = tmp;
+  save();
+  render();
+}
+
+/* ---------------- drag & drop helpers ---------------- */
+
+function clearIndicators() {
+  document.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+  document.querySelectorAll('.photo.drop-before, .photo.drop-after')
+    .forEach((el) => el.classList.remove('drop-before', 'drop-after'));
 }
 
 /* ---------------- events ---------------- */
@@ -202,9 +304,8 @@ function bind() {
     render();
   });
   $('yearJump').addEventListener('change', (e) => {
-    const y = e.target.value;
-    if (!y) return;
-    const sec = document.querySelector('.year-section[data-year="' + y + '"]');
+    if (!e.target.value) return;
+    const sec = document.querySelector('.year-section[data-year="' + e.target.value + '"]');
     if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   $('exportBtn').addEventListener('click', exportJSON);
@@ -214,28 +315,31 @@ function bind() {
     e.target.value = '';
   });
   $('resetBtn').addEventListener('click', resetAll);
-  $('clearSelection').addEventListener('click', clearSelection);
 
-  document.addEventListener('click', (e) => {
-    const photo = e.target.closest('.photo');
-    const year = e.target.closest('.year-section');
-    const unsortedZone = e.target.closest('#unsortedSection');
-
-    if (photo) {
-      selectPhoto(photo.dataset.name);
-      return;
-    }
-    if (year) {
-      if (selectedName) assignYear(selectedName, Number(year.dataset.year));
-      return;
-    }
-    if (unsortedZone) {
-      if (selectedName) assignYear(selectedName, null);
-      return;
-    }
-    clearSelection();
+  // modal
+  $('modalClose').addEventListener('click', closeModal);
+  $('modalBackdrop').addEventListener('click', closeModal);
+  $('modalPrev').addEventListener('click', () => stepModal(-1));
+  $('modalNext').addEventListener('click', () => stepModal(1));
+  $('modalEarlier').addEventListener('click', () => moveInYear(-1));
+  $('modalLater').addEventListener('click', () => moveInYear(1));
+  $('modalYear').addEventListener('change', (e) => {
+    if (!modalName) return;
+    const v = e.target.value;
+    assignYear(modalName, v === '' ? null : Number(v));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
   });
 
+  // click -> open preview
+  document.addEventListener('click', (e) => {
+    const photo = e.target.closest('.photo');
+    if (photo) { openModal(photo.dataset.name); return; }
+    if (e.target.closest('#modal')) return;
+  });
+
+  // drag & drop
   document.addEventListener('dragstart', (e) => {
     const photo = e.target.closest('.photo');
     if (!photo) return;
@@ -243,37 +347,54 @@ function bind() {
     photo.classList.add('dragging');
     try { e.dataTransfer.setData('text/plain', dragName); } catch (_) {}
   });
+
   document.addEventListener('dragend', () => {
     document.querySelectorAll('.photo.dragging').forEach((el) => el.classList.remove('dragging'));
-    document.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
+    clearIndicators();
     dragName = null;
   });
+
   document.addEventListener('dragover', (e) => {
-    const zone = e.target.closest('.drop-zone');
-    if (!zone) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    zone.classList.add('drop-target');
+    if (!dragName) return;
+    const photo = e.target.closest('.photo');
+    clearIndicators();
+    if (photo && photo.dataset.name !== dragName && photo.closest('.year-section')) {
+      e.preventDefault();
+      const before = isBefore(e, photo);
+      photo.classList.add(before ? 'drop-before' : 'drop-after');
+    } else {
+      const zone = e.target.closest('.drop-zone');
+      if (zone) {
+        e.preventDefault();
+        zone.classList.add('drop-target');
+      }
+    }
   });
-  document.addEventListener('dragleave', (e) => {
-    const zone = e.target.closest('.drop-zone');
-    if (zone && !zone.contains(e.relatedTarget)) zone.classList.remove('drop-target');
-  });
+
   document.addEventListener('drop', (e) => {
+    if (!dragName) return;
+    const photo = e.target.closest('.photo');
+    if (photo && photo.dataset.name !== dragName && photo.closest('.year-section')) {
+      e.preventDefault();
+      const before = isBefore(e, photo);
+      reorder(dragName, photo.dataset.name, before);
+      clearIndicators();
+      return;
+    }
     const zone = e.target.closest('.drop-zone');
-    if (!zone) return;
-    e.preventDefault();
-    document.querySelectorAll('.drop-target').forEach((el) => el.classList.remove('drop-target'));
-    const yearRaw = zone.dataset.year;
-    const year = (yearRaw === '' || yearRaw === undefined) ? null : Number(yearRaw);
-    if (dragName) assignYear(dragName, year);
+    if (zone) {
+      e.preventDefault();
+      const y = zone.dataset.year;
+      assignYear(dragName, y === '' || y === undefined ? null : Number(y));
+      clearIndicators();
+    }
   });
 }
 
 /* ---------------- import / export / reset ---------------- */
 
 function exportJSON() {
-  const blob = new Blob([JSON.stringify(assignments, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ years: assignments, pos: positions }, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -289,12 +410,8 @@ function importJSON(file) {
   reader.onload = () => {
     try {
       const obj = JSON.parse(reader.result);
-      for (const k in obj) {
-        if (Object.prototype.hasOwnProperty.call(assignments, k)) {
-          const v = obj[k];
-          assignments[k] = (v === null || v === undefined || v === '') ? null : Number(v);
-        }
-      }
+      if (obj.years) for (const k in obj.years) if (k in assignments) assignments[k] = normYear(obj.years[k]);
+      if (obj.pos) for (const k in obj.pos) if (k in positions) positions[k] = Number(obj.pos[k]);
       save();
       render();
     } catch (_) {
@@ -307,7 +424,7 @@ function importJSON(file) {
 function resetAll() {
   if (!confirm('همه تغییرات پاک و به حالت پیش‌فرض برگردد؟')) return;
   localStorage.removeItem(LS_KEY);
-  initAssignments();
+  initState();
   render();
 }
 
