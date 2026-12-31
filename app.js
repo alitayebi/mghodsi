@@ -256,7 +256,15 @@ function updateModal() {
   if (!p) return;
   $('modalImg').src = p.thumb;
   $('modalName').textContent = p.name;
-  $('modalBadge').textContent = p.guessed ? '⚠ سال حدس زده شده (بدون تاریخ ثبت)' : 'دارای تاریخ ثبت';
+  const src = p.yearSource || (p.guessed ? 'guessed' : (p.exif ? 'exif' : 'assigned'));
+  const labels = {
+    exif: 'دارای تاریخ ثبت (EXIF)',
+    name: 'سال شمسی از نام فایل',
+    assigned: 'سال توسط شما تعیین شده (بدون تاریخ ثبت)',
+    guessed: '⚠ سال حدس زده شده (بدون تاریخ ثبت)',
+  };
+  $('modalBadge').textContent = labels[src] || labels.assigned;
+  $('modalBadge').classList.toggle('warn', src === 'guessed');
   $('modalYear').value = assignments[p.name] === null ? '' : String(assignments[p.name]);
 }
 
